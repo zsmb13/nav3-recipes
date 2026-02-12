@@ -114,7 +114,7 @@ fun App(
             .fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        RecipePickerActivity()
+        ListDetailActivity()
     }
 }
 

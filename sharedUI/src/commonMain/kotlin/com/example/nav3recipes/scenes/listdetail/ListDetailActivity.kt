@@ -16,31 +16,32 @@
 
 package com.example.nav3recipes.scenes.listdetail
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
+import com.example.nav3recipes.scenes.listdetail.screens.ChatListDetailOption
+import com.example.nav3recipes.scenes.listdetail.screens.ConversationDetailScreen
+import com.example.nav3recipes.scenes.listdetail.screens.ConversationListScreen
+import com.example.nav3recipes.scenes.listdetail.screens.PeopleListDetailOption
+import com.example.nav3recipes.scenes.listdetail.screens.PeopleListScreen
+import com.example.nav3recipes.scenes.listdetail.screens.PersonDetailScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 
-/**
- * This example shows how to create a list-detail layout using the Scenes API.
- *
- * A `ListDetailScene` will render content in two panes if:
- *
- * - the window width is over 600dp
- * - A `Detail` entry is the last item in the back stack
- * - A `List` entry is in the back stack
- *
- * @see `ListDetailScene`
- */
 @Serializable
 data object ConversationList : NavKey
 
@@ -53,6 +54,16 @@ data class ConversationDetail(
 @Serializable
 data object Profile : NavKey
 
+@Serializable
+data object PeopleList : NavKey
+
+@Serializable
+data class PersonDetailRoute(
+    val id: Int,
+    val name: String,
+    val colorId: Int
+) : NavKey
+
 
 private val config = SavedStateConfiguration {
     serializersModule = SerializersModule {
@@ -60,54 +71,99 @@ private val config = SavedStateConfiguration {
             subclass(ConversationList::class, ConversationList.serializer())
             subclass(ConversationDetail::class, ConversationDetail.serializer())
             subclass(Profile::class, Profile.serializer())
+            subclass(PeopleList::class, PeopleList.serializer())
+            subclass(PersonDetailRoute::class, PersonDetailRoute.serializer())
         }
     }
 }
 
+private enum class RailDestination { Chats, People }
+
 @Composable
 fun ListDetailActivity() {
-
     Scaffold { paddingValues ->
-
         val backStack = rememberNavBackStack(config, ConversationList)
-        val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>()
+        val listDetailStrategy = rememberListDetailSceneStrategy(
+            ChatListDetailOption,
+            PeopleListDetailOption,
+        )
 
-        NavDisplay(
-            backStack = backStack,
-            onBack = { backStack.removeLastOrNull() },
-            sceneStrategy = listDetailStrategy,
-            modifier = Modifier.padding(paddingValues),
-            entryProvider = entryProvider {
-                entry<ConversationList>(
-                    metadata = ListDetailScene.listPane()
-                ) {
-                    ConversationListScreen(
-                        onConversationClicked = { detailRoute ->
-                            backStack.addDetail(detailRoute)
-                        }
-                    )
-                }
-                entry<ConversationDetail>(
-                    metadata = ListDetailScene.detailPane()
-                ) { conversationDetail ->
-                    ConversationDetailScreen(
-                        conversationDetail = conversationDetail,
-                        onProfileClicked = { backStack.add(Profile) }
-                    )
-                }
-                entry<Profile> {
-                    ProfileScreen()
+        val selectedRail by remember {
+            derivedStateOf {
+                if (backStack.any { it is PeopleList || it is PersonDetailRoute }) {
+                    RailDestination.People
+                } else {
+                    RailDestination.Chats
                 }
             }
-        )
+        }
+
+        Row(modifier = Modifier.padding(paddingValues)) {
+            NavigationRail {
+                NavigationRailItem(
+                    selected = selectedRail == RailDestination.Chats,
+                    onClick = {
+                        backStack.clear()
+                        backStack.add(ConversationList)
+                    },
+                    icon = { Text("\uD83D\uDCAC") },
+                    label = { Text("Chats") }
+                )
+                NavigationRailItem(
+                    selected = selectedRail == RailDestination.People,
+                    onClick = {
+                        backStack.clear()
+                        backStack.add(PeopleList)
+                    },
+                    icon = { Text("\uD83D\uDC64") },
+                    label = { Text("People") }
+                )
+            }
+
+            NavDisplay(
+                backStack = backStack,
+                onBack = { backStack.removeLastOrNull() },
+                sceneStrategy = listDetailStrategy,
+                modifier = Modifier.weight(1f),
+                entryProvider = entryProvider {
+                    entry<ConversationList>(
+                        metadata = ChatListDetailOption.list()
+                    ) {
+                        ConversationListScreen(
+                            onConversationClicked = { detailRoute ->
+                                backStack.removeAll { it is ConversationDetail }
+                                backStack.add(detailRoute)
+                            }
+                        )
+                    }
+                    entry<ConversationDetail>(
+                        metadata = ChatListDetailOption.detail()
+                    ) { conversationDetail ->
+                        ConversationDetailScreen(
+                            conversationDetail = conversationDetail,
+                            onProfileClicked = { backStack.add(Profile) }
+                        )
+                    }
+                    entry<Profile> {
+                        ProfileScreen()
+                    }
+                    entry<PeopleList>(
+                        metadata = PeopleListDetailOption.list()
+                    ) {
+                        PeopleListScreen(
+                            onPersonClicked = { personRoute ->
+                                backStack.removeAll { it is PersonDetailRoute }
+                                backStack.add(personRoute)
+                            }
+                        )
+                    }
+                    entry<PersonDetailRoute>(
+                        metadata = PeopleListDetailOption.detail()
+                    ) { person ->
+                        PersonDetailScreen(person = person)
+                    }
+                }
+            )
+        }
     }
-}
-
-private fun NavBackStack<NavKey>.addDetail(detailRoute: ConversationDetail) {
-
-    // Remove any existing detail routes before adding this detail route.
-    // In certain scenarios, such as when multiple detail panes can be shown at once, it may
-    // be desirable to keep existing detail routes on the back stack.
-    removeAll { it is ConversationDetail }
-    add(detailRoute)
 }
